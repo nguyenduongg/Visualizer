@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Hedging Bot 2.0 | Full Strategy Suite</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🤖</text></svg>">
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@2.1.0"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=JetBrains+Mono:wght@500;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-deep: #050508;
+      --grid-color: rgba(64, 224, 208, 0.15);
+      
+      --neon-cyan: #00f3ff;
+      --neon-green: #00ff41;
+      --neon-red: #ff003c;
+      --neon-purple: #bc13fe;
+      --high-vis-yellow: #FFD700; 
+      
+      --font-ui: 'Inter', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; outline: none; user-select: none; }
+    body { margin: 0; padding: 0; background: var(--bg-deep); color: #fff; font-family: var(--font-ui); height: 100vh; overflow: hidden; display: flex; }
+
+    /* --- BACKGROUND --- */
+    .cyber-grid {
+      position: fixed; inset: 0; z-index: 0;
+      background: 
+        linear-gradient(transparent 0%, var(--bg-deep) 100%),
+        repeating-linear-gradient(0deg, transparent 0, transparent 49px, var(--grid-color) 50px),
+        repeating-linear-gradient(90deg, transparent 0, transparent 49px, var(--grid-color) 50px);
+      background-size: 100% 100%, 50px 50px, 50px 50px;
+      transform: perspective(500px) rotateX(20deg) scale(1.5) translateY(-50px);
+      opacity: 0.6; pointer-events: none;
+    }
+    .glow-overlay {
+      position: fixed; inset: 0; z-index: 1;
+      background: radial-gradient(circle at 50% 30%, rgba(188, 19, 254, 0.15), transparent 60%);
+      pointer-events: none;
+    }
+
+    /* APP LAYOUT */
+    .app-layout { display: flex; width: 100%; height: 100%; position: relative; z-index: 10; transition: filter 0.5s ease; }
+    .app-layout.is-blurred { filter: blur(15px) brightness(0.4); pointer-events: none; }
+
+    /* --- SIDEBAR --- */
+    .sidebar {
+      width: 400px; padding: 25px; display: flex; flex-direction: column; gap: 20px;
+      background: rgba(5, 5, 8, 0.9); border-right: 2px solid #333;
+      box-shadow: 10px 0 40px rgba(0,0,0,0.8); z-index: 100; overflow-y: auto;
+    }
+    .brand { font-family: var(--font-mono); font-size: 12px; font-weight: 800; letter-spacing: 2px; color: var(--neon-cyan); margin-bottom: 5px; text-transform: uppercase; text-shadow: 0 0 10px rgba(0, 243, 255, 0.5); }
+
+    /* SCENARIO BUTTONS */
+    .scenario-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .glass-btn {
+      background: #111; border: 1px solid #444; border-radius: 8px; padding: 15px; 
+      cursor: pointer; transition: 0.2s; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .glass-btn:hover { background: #222; border-color: #666; transform: translateY(-2px); }
+    .glass-btn.active { 
+      background: rgba(0, 243, 255, 0.1); border-color: var(--neon-cyan); 
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.4); 
+    }
+    .glass-btn.active .btn-text { color: var(--neon-cyan); }
+    .btn-icon { font-size: 28px; }
+    .btn-text { font-size: 12px; font-weight: 700; color: #ccc; }
+
+    /* NAV MENU */
+    .nav-menu { display: flex; flex-direction: column; gap: 5px; }
+    .nav-item { 
+      padding: 12px 16px; border-radius: 6px; font-size: 13px; font-family: var(--font-mono);
+      color: #888; cursor: pointer; transition: 0.2s; display: flex; justify-content: space-between; font-weight: 600; 
+    }
+    .nav-item:hover { color: #fff; background: rgba(255,255,255,0.05); }
+    .nav-item.active { 
+      background: var(--neon-cyan); color: #000; font-weight: 800; 
+      box-shadow: 0 0 15px var(--neon-cyan); border-color: #fff;
+    }
+
+    /* --- CONTROLS --- */
+    .control-group { margin-top: auto; display: flex; flex-direction: column; gap: 12px; background: #0f0f12; padding: 15px; border-radius: 10px; border: 1px solid #333; }
+    .param-row { 
+      display: grid; grid-template-columns: 85px 1fr 65px; 
+      gap: 10px; align-items: center; font-size: 13px; font-weight: 700; color: #eee;
+    }
+    .param-row.hidden { display: none; }
+    .p-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #aaa; }
+    .p-input { 
+      background: #000; border: 1px solid #555; border-radius: 4px; 
+      color: var(--neon-cyan); text-align: center; font-weight: 700; width: 100%; padding: 6px; font-family: var(--font-mono); 
+    }
+    input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; cursor: pointer; }
+    input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #444; border-radius: 2px; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--neon-cyan); margin-top: -7px; box-shadow: 0 0 10px rgba(0,0,0,0.5); transition: transform 0.1s; }
+    input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); background: var(--neon-cyan); }
+
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 0 5px; }
+    .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #333; border-radius: 34px; border: 1px solid #555; transition: .3s; }
+    .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 2px; bottom: 2px; background-color: white; border-radius: 50%; transition: .3s; }
+    input:checked + .slider { background-color: var(--neon-green); border-color: var(--neon-green); }
+    input:checked + .slider:before { transform: translateX(18px); }
+
+    /* --- MAIN AREA --- */
+    .main-area { flex: 1; padding: 30px; display: flex; flex-direction: column; gap: 20px; position: relative; overflow: hidden; }
+    
+    .metrics-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; z-index: 20; }
+    .metric-card { 
+      background: rgba(20, 20, 25, 0.8); border: 1px solid #444; backdrop-filter: blur(10px);
+      border-radius: 12px; padding: 15px 20px; display: flex; flex-direction: column; gap: 5px; 
+    }
+    .m-label { font-size: 11px; text-transform: uppercase; color: #888; font-weight: 800; letter-spacing: 1px; }
+    .m-value { font-size: 28px; font-weight: 900; color: #fff; font-family: var(--font-mono); }
+    .pos { color: var(--neon-green); text-shadow: 0 0 15px rgba(0, 255, 65, 0.3); } 
+    .neg { color: var(--neon-red); text-shadow: 0 0 15px rgba(255, 0, 60, 0.3); }
+
+    .chart-box { 
+      flex: 1; position: relative; z-index: 10; 
+      background: rgba(10, 10, 12, 0.6); border: 2px solid #333; 
+      border-radius: 20px; padding: 25px; display: flex; flex-direction: column; 
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5); 
+    }
+    .chart-header { position: absolute; top: 25px; left: 30px; z-index: 30; pointer-events: none; }
+    .chart-title { font-size: 32px; font-weight: 900; margin: 0; color: #fff; text-transform: uppercase; text-shadow: 0 4px 20px rgba(0,0,0,0.8); }
+    .chart-desc { font-size: 14px; color: #ccc; margin-top: 6px; max-width: 600px; line-height: 1.5; background: rgba(0,0,0,0.7); padding: 4px 8px; border-radius: 4px; }
+    .canvas-wrapper { flex: 1; width: 100%; position: relative; margin-top: 80px; z-index: 20; }
+    
+    .analysis-tool { 
+      margin-top: 15px; padding: 15px 20px; 
+      background: #151518; border-radius: 12px; 
+      border: 2px solid #444; z-index: 20; 
+      transition: all 0.3s ease-in-out;
+    }
+    .analysis-tool.win { background: rgba(0, 255, 65, 0.1); border-color: var(--neon-green); box-shadow: 0 0 30px rgba(0, 255, 65, 0.2); }
+    .analysis-tool.loss { background: rgba(255, 0, 60, 0.1); border-color: var(--neon-red); box-shadow: 0 0 30px rgba(255, 0, 60, 0.2); }
+
+    .analysis-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .sim-label { font-size: 14px; font-weight: 700; color: #fff; }
+    .sim-val { font-family: var(--font-mono); color: #fff; }
+    
+    #txt-sim-pl { font-size: 24px; font-weight: 900; font-family: var(--font-mono); transition: text-shadow 0.3s; }
+    #sl-analysis { -webkit-appearance: none; width: 100%; background: transparent; cursor: ew-resize; }
+    #sl-analysis::-webkit-slider-runnable-track { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; }
+    #sl-analysis::-webkit-slider-thumb { margin-top: -8px; height: 24px; width: 24px; background: #fff; border: none; box-shadow: 0 0 10px white; }
+    .win #sl-analysis::-webkit-slider-thumb { background: var(--neon-green); box-shadow: 0 0 15px var(--neon-green); }
+    .loss #sl-analysis::-webkit-slider-thumb { background: var(--neon-red); box-shadow: 0 0 15px var(--neon-red); }
+
+    /* CINEMATIC */
+    #cinematic-stage { position: fixed; inset: 0; z-index: 200; display: none; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; background: rgba(0,0,0,0.95); backdrop-filter: blur(20px); }
+    #cinematic-stage.active { display: flex; }
+    .story-text { position: absolute; bottom: 15%; text-align: center; width: 100%; z-index: 202; opacity: 0; transition: opacity 0.5s; transform: translateY(20px); }
+    .story-text.show { opacity: 1; transform: translateY(0); }
+    .story-title { font-size: 50px; font-weight: 900; margin-bottom: 10px; text-transform: uppercase; letter-spacing: -2px; text-shadow: 0 0 40px currentColor; font-family: var(--font-mono); }
+    .story-desc { font-size: 18px; color: #eee; max-width: 600px; margin: 0 auto; line-height: 1.6; }
+    .visual-actor { position: relative; width: 300px; height: 300px; display: none; align-items: center; justify-content: center; margin-bottom: 100px; }
+    .emoji-main { font-size: 200px; filter: drop-shadow(0 0 50px rgba(255,255,255,0.3)); }
+    
+    .idle-float .emoji-main { animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+    @keyframes act-bull { 0% { transform: scale(1); } 100% { transform: scale(20) translateX(100px); opacity: 0; } }
+    @keyframes act-bear { 0% { transform: translateY(0); } 100% { transform: translateY(1000px); opacity: 0; } }
+    @keyframes act-volt { 0% { filter: brightness(1); } 50% { filter: brightness(5) hue-rotate(90deg); transform: scale(1.5); } 100% { opacity: 0; } }
+  </style>
+</head>
+<body>
+
+  <div class="cyber-grid"></div>
+  <div class="glow-overlay"></div>
+
+  <div id="cinematic-stage" onclick="playScenarioAction()">
+    <div id="actor-bull" class="visual-actor idle-float"><div class="emoji-main">🐂</div></div>
+    <div id="actor-bear" class="visual-actor idle-float"><div class="emoji-main">🐻</div></div>
+    <div id="actor-vol" class="visual-actor idle-float"><div class="emoji-main">⚡</div></div>
+    <div id="actor-safe" class="visual-actor idle-float"><div class="emoji-main">💰</div></div>
+    
+    <div class="story-text" id="story-text-container">
+      <div class="story-title" id="st-title">TITLE</div>
+      <div class="story-desc" id="st-desc">Description...</div>
+      <div style="margin-top:30px; color:var(--neon-cyan); font-weight:700; letter-spacing:2px; font-size:12px; animation: pulse 1s infinite;">CLICK TO START ▶</div>
+    </div>
+  </div>
+
+  <div class="app-layout" id="main-layout">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">Market Scenario</div>
+        <div class="scenario-list">
+          <div class="glass-btn" id="btn-scen-bull" onclick="startPreview('bull')"><div class="btn-icon">🐂</div><div class="btn-text">Bull Run</div></div>
+          <div class="glass-btn" id="btn-scen-bear" onclick="startPreview('bear')"><div class="btn-icon">🐻</div><div class="btn-text">Bear Crash</div></div>
+          <div class="glass-btn" id="btn-scen-vol" onclick="startPreview('vol')"><div class="btn-icon">⚡</div><div class="btn-text">High Vol</div></div>
+          <div class="glass-btn" id="btn-scen-safe" onclick="startPreview('safe')"><div class="btn-icon">🛡️</div><div class="btn-text">Sideways</div></div>
+        </div>
+      </div>
+      
+      <hr style="border-color: #333; margin: 10px 0;">
+
+      <div class="brand">Strategies</div>
+      <div class="nav-menu">
+        <div class="nav-item active" onclick="switchStrat('collar', this)">Collar</div>
+        <div class="nav-item" onclick="switchStrat('bull-risk-reversal', this)">Bull Risk Reversal 🐂</div>
+        <div class="nav-item" onclick="switchStrat('bear-risk-reversal', this)">Bear Risk Reversal 🐻</div>
+        <div class="nav-item" onclick="switchStrat('bearish-seagull', this)">Bearish Seagull</div>
+        <div class="nav-item" onclick="switchStrat('long-strangle', this)">Long Strangle</div>
+        <div class="nav-item" onclick="switchStrat('covered-straddle', this)">Covered Straddle</div>
+        <div class="nav-item" onclick="switchStrat('calendar-spread', this)">Calendar Spread</div>
+      </div>
+
+      <div class="toggle-row" style="margin-top:15px;">
+        <span style="font-size:12px; font-weight:700; color:#888;">SHOW STOCK</span>
+        <label class="switch"><input type="checkbox" id="chk-compare" onchange="requestUpdate()"><span class="slider"></span></label>
+      </div>
+
+      <div class="control-group">
+        <div class="brand">Parameters</div>
+        <div class="param-row" id="row-S0"><span class="p-label">Asset</span> <input type="range" id="sl-S0" min="50" max="150"><input class="p-input" id="inp-S0"></div>
+        <div class="param-row" id="row-K1"><span class="p-label" id="lbl-K1">Strike 1</span> <input type="range" id="sl-K1" min="50" max="150"><input class="p-input" id="inp-K1"></div>
+        <div class="param-row" id="row-P1"><span class="p-label" id="lbl-P1">Prem 1</span> <input type="range" id="sl-P1" min="0" max="20" step="0.5"><input class="p-input" id="inp-P1"></div>
+        <div class="param-row hidden" id="row-K2"><span class="p-label" id="lbl-K2">Strike 2</span> <input type="range" id="sl-K2" min="50" max="150"><input class="p-input" id="inp-K2"></div>
+        <div class="param-row hidden" id="row-P2"><span class="p-label" id="lbl-P2">Prem 2</span> <input type="range" id="sl-P2" min="0" max="20" step="0.5"><input class="p-input" id="inp-P2"></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="metrics-board">
+        <div class="metric-card"><span class="m-label">Max Profit</span><span class="m-value pos" id="val-max">∞</span></div>
+        <div class="metric-card"><span class="m-label">Max Risk</span><span class="m-value neg" id="val-min">-10.0</span></div>
+        <div class="metric-card"><span class="m-label">Break-Even</span><span class="m-value" id="val-bep">110.0</span></div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-header">
+          <h2 class="chart-title" id="txt-title">Strategy</h2>
+          <div class="chart-desc" id="txt-desc">...</div>
+        </div>
+        <div class="canvas-wrapper"><canvas id="mainChart"></canvas></div>
+        
+        <div class="analysis-tool" id="pnl-box">
+          <div class="analysis-row">
+            <span class="sim-label">Giả lập giá đáo hạn ($S_T): <span class="sim-val" id="txt-sim-price">100</span></span>
+            <span id="txt-sim-pl">P/L: 0</span>
+          </div>
+          <input type="range" id="sl-analysis" min="50" max="150" step="1">
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* 1. SCENARIO LOGIC */
+    let currentScenario = null;
+    let isAnimating = false;
+
+    function startPreview(type) {
+      if(isAnimating) return;
+      currentScenario = type;
+      document.querySelectorAll('.glass-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById('btn-scen-' + type).classList.add('active');
+      document.getElementById('main-layout').classList.add('is-blurred');
+      document.getElementById('cinematic-stage').classList.add('active');
+      document.querySelectorAll('.visual-actor').forEach(el => el.style.display = 'none');
+      document.getElementById('actor-' + type).style.display = 'flex';
+      
+      const title = document.getElementById('st-title');
+      const desc = document.getElementById('st-desc');
+      
+      if(type==='bull') { 
+        title.innerText="BULL RUN"; title.style.color="var(--neon-green)"; 
+        desc.innerText="Thị trường tăng mạnh. Dùng 'Bull Risk Reversal': Bán Put để mua Call. Đòn bẩy tối đa."; 
+      }
+      else if(type==='bear') { 
+        title.innerText="BEAR CRASH"; title.style.color="var(--neon-red)"; 
+        desc.innerText="Thị trường sập. Dùng 'Bear Risk Reversal' hoặc 'Seagull'. Bán Call để mua Put bảo vệ."; 
+      }
+      else if(type==='vol') { 
+        title.innerText="HIGH VOLATILITY"; title.style.color="var(--neon-yellow)"; 
+        desc.innerText="Biến động lớn. Dùng 'Long Strangle' để bắt cả 2 đầu."; 
+      }
+      else if(type==='safe') { 
+        title.innerText="SIDEWAYS"; title.style.color="var(--neon-cyan)"; 
+        desc.innerText="Đi ngang. Dùng 'Covered Straddle' để thu phí từ cả 2 phía."; 
+      }
+
+      const txt = document.getElementById('story-text-container');
+      txt.style.display='block';
+      setTimeout(() => txt.classList.add('show'), 50);
+    }
+
+    function playScenarioAction() {
+      if(!currentScenario || isAnimating) return;
+      isAnimating = true;
+      document.getElementById('story-text-container').classList.remove('show');
+      document.getElementById('main-layout').classList.remove('is-blurred');
+      const actor = document.getElementById('actor-' + currentScenario);
+      const emoji = actor.querySelector('.emoji-main');
+      emoji.style.animation = 'none'; void emoji.offsetWidth;
+
+      if(currentScenario === 'bull') emoji.style.animation = 'act-bull 1s ease-in forwards';
+      else if(currentScenario === 'bear') emoji.style.animation = 'act-bear 1s ease-in forwards';
+      else if(currentScenario === 'vol') emoji.style.animation = 'act-volt 1s ease-out forwards';
+      else if(currentScenario === 'safe') emoji.style.animation = 'act-volt 1s ease-out forwards';
+
+      setTimeout(() => {
+        applyStrategyScenario(currentScenario);
+        document.getElementById('cinematic-stage').classList.remove('active');
+        emoji.style.animation = ''; isAnimating = false; currentScenario = null;
+      }, 800);
+    }
+
+    /* 2. FINANCE LOGIC */
+    const state = { activeStrat: 'collar', S0: 100, K1: 95, P1: 3, K2: 110, P2: 2, min: 50, max: 150 };
+    const max = Math.max;
+    
+    const strategies = {
+      'collar': { 
+        title: "Collar", desc: "Long Stock + Long Put + Short Call. Bảo vệ giá trị tài sản.", 
+        controls: {S0:1, K1:1, P1:1, K2:1, P2:1, lblK1:"Put K", lblP1:"Put Prem", lblK2:"Call K", lblP2:"Call Prem"}, 
+        calc: (s,p) => (p - s.S0) + (max(s.K1 - p, 0) - s.P1) + (-(max(p - s.K2, 0)) + s.P2) 
+      },
+      'bull-risk-reversal': { 
+        title: "Bull Risk Reversal 🐂", desc: "Long Call + Short Put. Chiến lược đầu cơ giá lên (Synthetic Long).", 
+        controls: {K1:1, P1:1, K2:1, P2:1, lblK1:"Short Put", lblP1:"Credit", lblK2:"Long Call", lblP2:"Debit"}, 
+        calc: (s,p) => (max(p - s.K2, 0) - s.P2) + (-(max(s.K1 - p, 0)) + s.P1)
+      },
+      'bear-risk-reversal': { 
+        title: "Bear Risk Reversal 🐻", desc: "Long Put + Short Call. Chiến lược đầu cơ giá xuống (Synthetic Short).", 
+        controls: {K1:1, P1:1, K2:1, P2:1, lblK1:"Long Put", lblP1:"Debit", lblK2:"Short Call", lblP2:"Credit"}, 
+        calc: (s,p) => (max(s.K1 - p, 0) - s.P1) + (-(max(p - s.K2, 0)) + s.P2)
+      },
+      'bearish-seagull': { 
+        title: "Bearish Seagull", desc: "Bear Put Spread + Short Call. Giảm chi phí bảo hiểm xuống 0.", 
+        controls: {K1:1, P1:1, K2:1, P2:1, lblK1:"Long Put", lblP1:"Debit", lblK2:"Short Call", lblP2:"Credit"}, 
+        calc: (s,p) => {
+          const K_Low = s.K1 - 15; const P_Low = s.P1 * 0.4;
+          return (max(s.K1 - p, 0) - s.P1) + (-(max(K_Low - p, 0)) + P_Low) + (-(max(p - s.K2, 0)) + s.P2);
+        }
+      },
+      'long-strangle': { 
+        title: "Long Strangle", desc: "Mua Call OTM + Mua Put OTM. Đặt cược vào biến động lớn.", 
+        controls: {K1:1, P1:1, K2:1, P2:1, lblK1:"Long Put", lblP1:"Debit", lblK2:"Long Call", lblP2:"Debit"}, 
+        calc: (s,p) => (max(s.K1 - p, 0) - s.P1) + (max(p - s.K2, 0) - s.P2)
+      },
+      'covered-straddle': { 
+        title: "Covered Straddle", desc: "Stock + Short Call + Short Put (ATM). Thu phí cực lớn khi đi ngang.", 
+        controls: {S0:1, K1:1, P1:1, P2:1, lblK1:"Strike", lblP1:"Call Cr.", lblP2:"Put Cr."}, 
+        calc: (s,p) => (p - s.S0) + (-(max(p - s.K1, 0)) + s.P1) + (-(max(s.K1 - p, 0)) + s.P2)
+      },
+      'calendar-spread': { 
+        title: "Calendar Spread (Call)", 
+        desc: "Bán Call ngắn hạn + Mua Call dài hạn. Thắng nhờ Time Decay (Theta) tại Strike.", 
+        controls: {K1:1, P1:1, lblK1:"Strike", lblP1:"Net Debit"}, 
+        calc: (s,p) => {
+           // Short Call Payoff (Short term)
+           const shortCall = -(max(p - s.K1, 0));
+           // Long Call Approximation (Time Value modeled as Gaussian Curve)
+           const intrinsic = max(p - s.K1, 0);
+           const timeValue = 6 * Math.exp(-Math.pow(p - s.K1, 2) / 150); 
+           return shortCall + intrinsic + timeValue - s.P1;
+        }
+      }
+    };
+
+    function applyStrategyScenario(type) {
+      if(type==='bull') { state.K1=90; state.K2=110; state.P1=2; state.P2=2.5; switchStrat('bull-risk-reversal'); }
+      else if(type==='bear') { state.K1=95; state.K2=105; state.P1=3; state.P2=2.5; switchStrat('bear-risk-reversal'); }
+      else if(type==='vol') { state.K1=90; state.K2=110; state.P1=2; state.P2=2; switchStrat('long-strangle'); }
+      else if(type==='safe') { state.S0=100; state.K1=100; state.P1=4; state.P2=4; switchStrat('covered-straddle'); }
+    }
+
+    /* 3. CHART & UI LOGIC (SMOOTH & HIGH VIS) */
+    Chart.defaults.font.family = "'Inter', sans-serif"; 
+    Chart.defaults.font.weight = "700";
+    Chart.defaults.color = '#888'; 
+    Chart.defaults.borderColor = '#333';
+    
+    const glowPlugin = {
+      id: 'glow',
+      beforeDatasetDraw: (chart, args) => {
+        const ctx = chart.ctx;
+        if(args.index === chart.data.datasets.length - 1) {
+          ctx.save();
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.shadowColor = '#FFD700'; 
+        }
+      },
+      afterDatasetDraw: (chart) => { chart.ctx.restore(); }
+    };
+    Chart.register(glowPlugin);
+
+    let chartInstance = null;
+    function initChart() {
+      const ctx = document.getElementById('mainChart').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'line', data: { labels: [], datasets: [] },
+        options: { 
+          // DISABLE ANIMATION FOR INSTANT 1:1 TRACKING, RELY ON rAF
+          animation: false, 
+          responsive: true, maintainAspectRatio: false, 
+          interaction: { mode: 'index', intersect: false }, 
+          elements: { point: { radius: 0, hitRadius: 20 }, line: { tension: 0.1 } }, 
+          plugins: { legend: { display: false }, tooltip: { backgroundColor: '#fff', titleColor:'#000', bodyColor:'#000', padding: 10, bodyFont:{weight:'bold'} } }, 
+          scales: { x: { grid: { display: false }, ticks: { color: '#888' } }, y: { grid: { color: '#222' }, ticks: { color: '#888' } } } 
+        }
+      });
+    }
+
+    function linspace(s, e, n) { const step=(e-s)/(n-1); return Array.from({length:n},(_,i)=>s+(i*step)); }
+    function findBEPs(prices, profits) { const beps=[]; for(let i=0; i<prices.length-1; i++) { if((profits[i]<0 && profits[i+1]>0) || (profits[i]>0 && profits[i+1]<0)) { const x1=prices[i],x2=prices[i+1],y1=profits[i],y2=profits[i+1]; beps.push(x1+(0-y1)*(x2-x1)/(y2-y1)); } } return beps; }
+
+    function updateChart() {
+      const strat = strategies[state.activeStrat]; 
+      const prices = linspace(state.min, state.max, 200); 
+      const payoffs = prices.map(p => strat.calc(state, p));
+      
+      const maxP = Math.max(...payoffs); const minP = Math.min(...payoffs); const beps = findBEPs(prices, payoffs);
+      
+      const elMax = document.getElementById('val-max'); const elMin = document.getElementById('val-min');
+      const isUnlimUp = payoffs[199]>payoffs[198] && maxP>50;
+      const isUnlimDown = payoffs[0]<payoffs[1] && minP<-50;
+      
+      elMax.innerText = isUnlimUp ? "∞" : `+${maxP.toFixed(1)}`;
+      elMin.innerText = isUnlimDown ? "∞" : `${minP.toFixed(1)}`;
+      document.getElementById('val-bep').innerText = beps.length ? beps.map(b=>b.toFixed(1)).join(" | ") : "None";
+
+      const datasets = [];
+      const showGhost = document.getElementById('chk-compare').checked;
+      
+      if(showGhost && strat.controls.S0) { 
+        datasets.push({ label: 'Stock', data: prices.map(p=>p-state.S0), borderColor: 'rgba(255,255,255,0.2)', borderDash: [5,5], borderWidth: 1, pointRadius: 0 }); 
+      }
+      
+      datasets.push({ 
+        label: 'P/L', data: payoffs, 
+        borderColor: '#FFD700', // GOLD FOR PROJECTOR
+        borderWidth: 8,         // THICK
+        pointRadius: 0, 
+        fill: { target: 'origin', above: 'rgba(0, 255, 65, 0.3)', below: 'rgba(255, 0, 60, 0.3)' } 
+      });
+      
+      chartInstance.data.labels = prices.map(p => p.toFixed(0)); 
+      chartInstance.data.datasets = datasets;
+      
+      const ann = {};
+      const c = strat.controls;
+      const lFont = {size: 10, weight: 'bold'};
+      
+      if(c.S0) ann.s0 = { type: 'line', scaleID: 'x', value: state.S0, borderColor: '#0099ff', borderWidth: 1, borderDash: [4,4], label: { display: true, content: 'S₀', position: 'start', yAdjust: -20, backgroundColor: '#0099ff', color: '#fff', font: lFont } };
+      if(c.K1) ann.k1 = { type: 'line', scaleID: 'x', value: state.K1, borderColor: '#bc13fe', borderWidth: 1, borderDash: [4,4], label: { display: true, content: c.lblK1, position: 'start', yAdjust: 20, backgroundColor: '#bc13fe', color: '#fff', font: lFont } };
+      if(c.K2) ann.k2 = { type: 'line', scaleID: 'x', value: state.K2, borderColor: '#ffaa00', borderWidth: 1, borderDash: [4,4], label: { display: true, content: c.lblK2, position: 'start', yAdjust: 20, backgroundColor: '#ffaa00', color: '#000', font: lFont } };
+      
+      chartInstance.options.plugins.annotation.annotations = ann;
+      chartInstance.update('none'); // Instant update
+      updateAnalysis();
+    }
+
+    /* === OPTIMIZED SLIDER HANDLING (requestAnimationFrame) === */
+    let isUpdating = false;
+    function requestUpdate() {
+      if (!isUpdating) {
+        requestAnimationFrame(() => {
+          updateChart();
+          isUpdating = false;
+        });
+        isUpdating = true;
+      }
+    }
+
+    function updateAnalysis() {
+      const sim = parseFloat(document.getElementById('sl-analysis').value);
+      const strat = strategies[state.activeStrat]; 
+      const pl = strat.calc(state, sim);
+      document.getElementById('txt-sim-price').innerText = sim;
+      const elPl = document.getElementById('txt-sim-pl');
+      const box = document.getElementById('pnl-box');
+      elPl.innerText = `${pl >= 0 ? '+' : ''}${pl.toFixed(2)}`;
+      
+      if(pl >= 0) {
+        elPl.style.color = "var(--neon-green)"; elPl.style.textShadow = "0 0 15px var(--neon-green)";
+        box.classList.remove('loss'); box.classList.add('win');
+      } else {
+        elPl.style.color = "var(--neon-red)"; elPl.style.textShadow = "0 0 15px var(--neon-red)";
+        box.classList.remove('win'); box.classList.add('loss');
+      }
+    }
+
+    function switchStrat(id, el) {
+      state.activeStrat = id; 
+      
+      // AUTO RESET PARAMS FOR BETTER VISUALS
+      if(id === 'collar') { state.S0=100; state.K1=95; state.K2=105; state.P1=2; state.P2=1.5; }
+      else if(id === 'calendar-spread') { state.K1=100; state.P1=2; }
+      
+      document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active')); 
+      if(el) el.classList.add('active'); 
+      else { const items = document.querySelectorAll('.nav-item'); for(let item of items) { if(item.getAttribute('onclick').includes(`'${id}'`)) item.classList.add('active'); } }
+      
+      const cfg = strategies[state.activeStrat].controls;
+      const set = (id, show, label) => { const row = document.getElementById(`row-${id}`); if(show) { row.classList.remove('hidden'); if(label) document.getElementById(`lbl-${id}`).innerText = label; } else row.classList.add('hidden'); };
+      set('S0', cfg.S0); set('K1', cfg.K1, cfg.lblK1); set('P1', cfg.P1, cfg.lblP1); set('K2', cfg.K2, cfg.lblK2); set('P2', cfg.P2, cfg.lblP2);
+      ['S0','K1','P1','K2','P2'].forEach(k => { document.getElementById(`sl-${k}`).value = state[k]; document.getElementById(`inp-${k}`).value = state[k]; });
+      document.getElementById('txt-title').innerText = strategies[state.activeStrat].title; document.getElementById('txt-desc').innerText = strategies[state.activeStrat].desc;
+      updateChart();
+    }
+
+    const inputs = ['S0','K1','P1','K2','P2'];
+    inputs.forEach(k => {
+      const sl = document.getElementById(`sl-${k}`), inp = document.getElementById(`inp-${k}`);
+      // Use requestUpdate instead of updateChart
+      const h = (v) => { const val = parseFloat(v); if(val < 0 && k.includes('P')) return; state[k] = val; sl.value=v; inp.value=v; requestUpdate(); };
+      sl.addEventListener('input', e=>h(e.target.value)); inp.addEventListener('input', e=>h(e.target.value));
+    });
+    // Throttled analysis slider too
+    document.getElementById('sl-analysis').addEventListener('input', () => {
+        requestAnimationFrame(updateAnalysis);
+    });
+
+    initChart(); switchStrat('collar', document.querySelector('.nav-item.active'));
+  </script>
+</body>
+</html>
